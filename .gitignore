@@ -1,0 +1,55 @@
+# Build directories
+build/
+cmake-build-debug/
+cmake-build-release/
+
+# Cache directories
+.cache/
+CMakeFiles/
+CMakeCache.txt
+*.cmake
+
+# Compiled object files
+*.o
+*.obj
+*.ko
+*.so
+*.dll
+*.dylib
+
+# Executables
+*.exe
+*.out
+*.app
+*.elf
+*.bin
+*.hex
+
+# Linker output
+*.a
+*.lib
+*.la
+*.lo
+
+# Debug files
+*.dSYM/
+*.pdb
+*.swp
+*.swo
+
+# IDE files
+.vscode/
+.idea/
+*.user
+*.pro.user
+
+# Temporary files
+*~
+.DS_Store
+Thumbs.db
+
+# Log files
+*.log
+
+# CMake generated files
+compile_commands.json
