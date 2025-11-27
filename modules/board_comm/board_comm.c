@@ -1,4 +1,5 @@
 #include "board_comm.h"
+#include "bsp_usart.h"
 #include "buzzer.h"
 #include "led.h"
 #include "string.h"
@@ -54,28 +55,22 @@ static void GetProtocolRecvInfo(uint8_t *rx_buf)
     if (rx_buf == NULL) {
         return;
     }
-    // 使用滑动窗口查找帧头
-    uint8_t offset = 0;
-    while (offset <= (BOARD_SIZE - sizeof(Board_Control_Data_t))) 
-    {
-        if (rx_buf[offset] == BOARD_HEADER) 
-        {
-            break;
-        }
-        offset++;
-    }
+    // // 使用滑动窗口查找帧头
+    // uint8_t offset = 0;
+    // while (offset <= (BOARD_SIZE - sizeof(Board_Control_Data_t))) 
+    // {
+    //     if (rx_buf[offset] == BOARD_HEADER) 
+    //     {
+    //         break;
+    //     }
+    //     offset++;
+    // }
 
-    // 如果没有找到帧头，则返回失败
-    if (offset > (BOARD_SIZE - sizeof(Board_Control_Data_t))) 
-    {
-        return;
-    }
-
-    // 将数据移至正确位置
-    if (offset > 0) 
-    {
-        memmove(rx_buf, &rx_buf[offset], BOARD_SIZE - offset);
-    }
+    // // 将数据移至正确位置
+    // if (offset > 0) 
+    // {
+    //     memmove(rx_buf, &rx_buf[offset], BOARD_SIZE - offset);
+    // }
     
     // 写入帧头数据，用于判断是否开始存储数据
     if (rx_buf[0] == BOARD_HEADER)
@@ -149,7 +144,7 @@ static void DecodeBoard(void)
     GetProtocolRecvInfo(board_usart_instance->recv_buff);
 }
 
-static void BoardOfflineCallback(void)
+void BoardOfflineCallback(void *id)
 {
     USARTServiceInit(board_usart_instance);
 }
@@ -158,7 +153,7 @@ Board_Control_Data_t *BoardCommInit(UART_HandleTypeDef *_handle)
 {
     USART_Init_Config_s conf;
     conf.module_callback = DecodeBoard;
-    conf.recv_buff_size = 14;  // 增加缓冲区大小以容纳多帧数据
+    conf.recv_buff_size = 28;  // 增加缓冲区大小以容纳多帧数据
     conf.usart_handle = _handle;
     board_usart_instance = USARTRegister(&conf);
 

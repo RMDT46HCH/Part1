@@ -124,7 +124,7 @@ static void SendMode1()
     LedSetMode(led, LED_LIGHT);
     SetControlSendData(LED_B_G_R|LED_M,LED_LIGHT,   START_SONG_MODE,45,45);
     SendCommandData(0X01);
-    SendCommandData(0X02);
+    // SendCommandData(0X02);
     SendCommandData(0X03);
 }
 

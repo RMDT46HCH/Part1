@@ -24,3 +24,4 @@ void get_protocol_send_referee_data(uint16_t cmd_id,        // 信号id(裁判�
 void SetSendData(uint16_t key_value, uint16_t position_x, uint16_t mouse_left, uint16_t position_y, uint16_t mouse_right);
 
 #endif // !REFEREE_H
+

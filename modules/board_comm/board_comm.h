@@ -4,7 +4,7 @@
 #include "stdint.h"
 #define  BOARD_HEADER 0xA5
 
-#define  BOARD_SIZE 14
+#define  BOARD_SIZE 28
 #define CMD_LED 0X01
 #define CMD_BUZZER 0X02
 #define CMD_SERVO 0X03
