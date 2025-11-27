@@ -7,7 +7,6 @@ cmake-build-release/
 .cache/
 CMakeFiles/
 CMakeCache.txt
-*.cmake
 
 # Compiled object files
 *.o
