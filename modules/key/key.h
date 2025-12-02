@@ -4,6 +4,9 @@
 #include "bsp_gpio.h"
 #include <stdint.h>
 
+#include "cmsis_os.h"
+#include "queue.h"
+
 // 时间阈值定义
 #define REAL_KEY_PRESS_TIME     20    // 消抖时间 20ms
 #define KEY_LONG_PRESS_TIME   1000  // 长按时间 1000ms
@@ -21,6 +24,8 @@ typedef enum {
 // 按键事件结构体
 typedef struct {
     key_event_type_e type;     // 事件类型
+    uint32_t timestamp;        // 事件时间戳
+    uint8_t press_count;       // 按键计数
 } Key_Event_t;
 
 
@@ -35,12 +40,8 @@ typedef struct {
     uint8_t key_short_total_count;
     uint8_t key_long_total_count;
 
-    // 环形队列相关
-    Key_Event_t event_queue[KEY_EVENT_QUEUE_SIZE];
-    uint8_t queue_front;
-    uint8_t queue_back;
-    uint8_t queue_count;
-    
+    QueueHandle_t event_queue;
+
 } KeyInstance;
 
 /* Key初始化配置 */
@@ -49,9 +50,10 @@ typedef struct {
 } Key_Init_Config_s;
 
 // 函数声明
-KeyInstance *KeyRegister(void);
+KeyInstance *KeyRegister(QueueHandle_t queue);
 void KeyTask(KeyInstance *key);
-uint8_t KeyGetEvent(KeyInstance *key, Key_Event_t *event);
-uint8_t KeyHasEvent(KeyInstance *key);
+void KeyTaskFunc(void *argument);
+BaseType_t KeyEventReceiveFromQueue(KeyInstance *key, Key_Event_t *event, TickType_t wait_time);
+
 
 #endif

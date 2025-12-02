@@ -7,6 +7,11 @@ static uint8_t idx;
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
+    if (htim->Instance == TIM3)
+    {
+      HAL_IncTick();
+    }
+    
     TIMInstance *tim;
     for (uint8_t i = 0; i < idx; i++)
     {

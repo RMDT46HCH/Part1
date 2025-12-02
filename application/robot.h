@@ -35,6 +35,6 @@ typedef struct
 }Bullet_t;
 
 void RobotInit(void);
-void RobotTask(void);
+void RobotTask(void *argument);
 
 #endif

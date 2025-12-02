@@ -1,8 +1,9 @@
 #include "key.h"
 #include <stdlib.h>
 #include "bsp_gpio.h"
-#include "stm32f1xx_hal_gpio.h"
 #include "string.h"
+#include "cmsis_os.h"
+#include "queue.h"
 
 // 默认配置
 Key_Init_Config_s config = {
@@ -15,58 +16,14 @@ Key_Init_Config_s config = {
 
 static KeyInstance *key_instance;
 
-/************************队列操作函数************************/
-static void KeyEventInit(KeyInstance *key)
-{
-    if (key == NULL) return;
-    
-    key->queue_front = 0;
-    key->queue_back = 0;
-    key->queue_count = 0;
-    memset(key->event_queue, 0, sizeof(key->event_queue));
-}
+osThreadId_t              key_TaskHandle;
+const osThreadAttr_t key_Task_attributes = {
+  .name = "key_Task",
+  .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityNormal,
+};
 
-static uint8_t KeyEventIsEmpty(KeyInstance *key)
-{
-    if (key == NULL) return 1;
-    return (key->queue_count == 0);
-}
-
-static uint8_t KeyEventIsFull(KeyInstance *key)
-{
-    if (key == NULL) return 1;
-    return (key->queue_count == KEY_EVENT_QUEUE_SIZE);
-}
-
-static uint8_t KeyEventIn(KeyInstance *key, Key_Event_t event)
-{
-    if (key == NULL) return 0;
-    
-    if (KeyEventIsFull(key)) {
-        return 0; 
-    }
-    
-    key->event_queue[key->queue_back] = event;
-    key->queue_back = (key->queue_back + 1) % KEY_EVENT_QUEUE_SIZE;
-    key->queue_count++;
-    
-    return 1;
-}
-
-static uint8_t KeyEventOut(KeyInstance *key, Key_Event_t *event)
-{
-    if (key == NULL || event == NULL) return 0;
-    
-    if (KeyEventIsEmpty(key)) {
-        return 0; 
-    }
-    
-    *event = key->event_queue[key->queue_front];
-    key->queue_front = (key->queue_front + 1) % KEY_EVENT_QUEUE_SIZE;
-    key->queue_count--;
-    
-    return 1;
-}
+QueueHandle_t key_queue;
 
 /************************按键处理************************/
 static void RecordKeyPress(GPIOInstance *gpio)
@@ -77,7 +34,7 @@ static void RecordKeyPress(GPIOInstance *gpio)
     }
 }
 
-KeyInstance *KeyRegister(void)
+KeyInstance *KeyRegister(QueueHandle_t queue)
 {
     KeyInstance *instance = (KeyInstance *)malloc(sizeof(KeyInstance));
     if (instance == NULL) {
@@ -87,20 +44,49 @@ KeyInstance *KeyRegister(void)
     memset(instance, 0, sizeof(KeyInstance));
     instance->key_gpio = GPIORegister(&config.key_init_config);
     
+     // 设置队列
+    if (queue != NULL) 
+    {
+        instance->event_queue = queue;
+    }
+
+    key_TaskHandle = osThreadNew(KeyTaskFunc, (void*)instance, &key_Task_attributes);
+
     if (instance->key_gpio != NULL) {
         instance->key_gpio->gpio_callback = RecordKeyPress;
     }
     
-    KeyEventInit(instance);
     key_instance = instance;
     return instance;
 }
 
-uint8_t KeyHasEvent(KeyInstance *key)
+/**
+* @brief 发送按键事件到队列
+*/
+void KeyEventSendToQueue(KeyInstance *key, key_event_type_e event_type)
 {
-    if (key == NULL) return 0;
-    return !KeyEventIsEmpty(key);
+    if (key == NULL || key->event_queue == NULL) {
+        return;
+    }
+
+    Key_Event_t event = {
+    .type = event_type,
+    .timestamp = HAL_GetTick(),
+    .press_count = (event_type == KEY_EVENT_SHORT_PRESS) ? 
+                key->key_short_press_count : key->key_long_press_count
+    };
+
+    // 发送到队列
+    xQueueSend(key->event_queue, &event, 0);
 }
+
+
+
+
+
+
+
+
 
 void KeyTask(KeyInstance *key)
 {
@@ -121,29 +107,48 @@ void KeyTask(KeyInstance *key)
             { // 仍然按下
                 if (press_duration >= KEY_LONG_PRESS_TIME) 
                 {
-                    // 长按事件
-                    Key_Event_t event = { .type = KEY_EVENT_LONG_PRESS };
                     key->key_short_press_count = 0;
                     key->key_long_press_count++;
                     key->key_long_press_count %= key->key_long_total_count;
 
-                    KeyEventIn(key, event);
-                    key->key_pressed = 0; // 清除标志，避免重复触发
+                    // 发送事件到队列
+                    KeyEventSendToQueue(key, KEY_EVENT_LONG_PRESS);
+                    key->key_pressed = 0; 
                 }
             } else { // 已经释放
                 // 短按事件（释放时触发）
-                Key_Event_t event = { .type = KEY_EVENT_SHORT_PRESS };
-                KeyEventIn(key, event);  
                 key->key_short_press_count++;
                 key->key_short_press_count %= key->key_short_total_count;
+                // 发送事件到队列
+                KeyEventSendToQueue(key, KEY_EVENT_SHORT_PRESS);
                 key->key_pressed = 0; // 清除标志
             }
         }
     }
 }
 
-uint8_t KeyGetEvent(KeyInstance *key, Key_Event_t *event)
+/**
+ * @brief 从队列接收按键事件
+ */
+ BaseType_t KeyEventReceiveFromQueue(KeyInstance *key, Key_Event_t *event, TickType_t wait_time)
+ {
+     if (key == NULL || key->event_queue == NULL || event == NULL) {
+         return pdFALSE;
+     }
+     
+     return xQueueReceive(key->event_queue, event, wait_time);
+ }
+
+
+ 
+
+void KeyTaskFunc(void *argument)
 {
-    if (key == NULL || event == NULL) return 0;
-    return KeyEventOut(key, event);
+    KeyInstance *key = (KeyInstance *)argument;
+
+    for (;;) 
+    {
+        KeyTask(key);
+        osDelay(10);
+    }
 }

@@ -23,6 +23,18 @@ static Remote_Mode_e remote_mode;
 static Gimbal_Data_t gimbal;
 static Bullet_t bullet;
 static BulletDeviceInstance *bullet_device;
+
+
+#include "cmsis_os.h"
+
+osThreadId_t RobotTaskHandle;
+const osThreadAttr_t RobotTask_attributes = {
+  .name = "RobotTask",
+  .stack_size = 256 * 4,
+  .priority = (osPriority_t) osPriorityNormal,
+};
+
+
 void RobotInit()
 {
     Led_Init_Config_s led_config={
@@ -38,7 +50,10 @@ void RobotInit()
         },
     };
     led=LedRegister(&led_config);
-    key=KeyRegister();
+
+    static QueueHandle_t key_queue = NULL;
+    key_queue = xQueueCreate(10, sizeof(Key_Event_t));
+    key=KeyRegister(key_queue);
 
     Servo_Init_Config_s yaw_Servo_Init_Config =
     {
@@ -80,6 +95,9 @@ void RobotInit()
     rc_data = RemoteControlInit(&huart3);
     RefereeInit(&huart1);
     bullet_device = BulletDeviceRegister();
+
+    RobotTaskHandle = osThreadNew(RobotTask, NULL, &RobotTask_attributes);
+
 }
 
 static void UsartIsOnline()
@@ -292,24 +310,21 @@ static void BuyBullet()
 
 static void KeySetMode()
 {
-    while(KeyHasEvent(key))
+    Key_Event_t event;
+    while (KeyEventReceiveFromQueue(key, &event, 0) == pdTRUE)
     {
-        Key_Event_t event;
-        if(KeyGetEvent(key, &event)) 
+        switch (event.type) 
         {
-            switch (event.type) 
-            {
-                case KEY_EVENT_LONG_PRESS:
-                    BuzzerSetMode(buzzer, LONG_SWITCH_MODE);
-                    BuzzerResetStartSong(buzzer);
-                    break;
-                case KEY_EVENT_SHORT_PRESS:
-                    BuzzerSetMode(buzzer, SHORT_SWITCH_MODE);
-                    BuzzerResetStartSong(buzzer);
-                    break;
-                default:
-                    break;
-            }
+            case KEY_EVENT_LONG_PRESS:
+                BuzzerSetMode(buzzer, LONG_SWITCH_MODE);
+                BuzzerResetStartSong(buzzer);
+                break;
+            case KEY_EVENT_SHORT_PRESS:
+                BuzzerSetMode(buzzer, SHORT_SWITCH_MODE);
+                BuzzerResetStartSong(buzzer);
+                break;
+            default:
+                break;
         }
     }
 }
@@ -399,14 +414,18 @@ static void ControlTask()
 
 
 
-void RobotTask()
+void RobotTask(void *argument)
 {   
-    UsartIsOnline();
-    KeyTask(key);
-    ControlTask();
-    LedTask(led);
-    ServoTask();
-    BuzzerTask(buzzer);
-    BuyBullet();
+    RobotInit();
+    for(;;)
+    {
 
+        UsartIsOnline();
+        ControlTask();
+        LedTask(led);
+        ServoTask();
+        BuzzerTask(buzzer);
+        BuyBullet();
+        osDelay(1);
+    }
 }
