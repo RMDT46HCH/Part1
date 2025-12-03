@@ -416,7 +416,6 @@ static void ControlTask()
 
 void RobotTask(void *argument)
 {   
-    RobotInit();
     for(;;)
     {
 
