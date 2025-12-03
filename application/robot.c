@@ -37,19 +37,9 @@ const osThreadAttr_t RobotTask_attributes = {
 
 void RobotInit()
 {
-    Led_Init_Config_s led_config={
-        .type_mode=LED_B_G_R|LED_M,
-        .work_mode=LED_DARK,
-        .led_period={50,50,50},
-        .breath_led_config = {
-            .breath_direction = 1,
-            .breath_duty = 0.0,
-            .breath_step = 0.05,
-            .breath_interval = 2,
-            .breath_counter = 0,
-        },
-    };
-    led=LedRegister(&led_config);
+    static QueueHandle_t led_queue = NULL;
+    led_queue = xQueueCreate(10, sizeof(Led_Event_t));
+    led=LedRegister(led_queue);
 
     static QueueHandle_t key_queue = NULL;
     key_queue = xQueueCreate(10, sizeof(Key_Event_t));
@@ -120,27 +110,24 @@ static void SysInit()
     key_mode = KEY_INIT_MODE;   
     if(key->key_short_press_count==0)
     {
-        LedSetMode(led, LED_DARK);
+        LedSendModeEvent(led, LED_DARK);
     }
     else if (key->key_short_press_count==1)
     {
-        LedSetMode(led, LED_LIGHT);
-    }
-    else if (key->key_short_press_count==2)
-    {
-        LedSetMode(led, LED_BLINK|LED_BREATH);
+        LedSendModeEvent(led, LED_LIGHT);
     }
     else
     {
-        LedSetMode(led, LED_FLOW|LED_BREATH);
+        LedSetMode(led, LED_FLOW);
     }
 }
 
 static void SendMode1()
 {
-    LedSetType(led, LED_B_G_R|LED_M);
-    LedSetMode(led, LED_LIGHT);
-    SetControlSendData(LED_B_G_R|LED_M,LED_LIGHT,   START_SONG_MODE,45,45);
+    LedSendTypeEvent(led, LED_B|LED_G|LED_R|LED_M);
+    LedSendModeEvent(led, LED_LIGHT);
+
+    SetControlSendData(LED_B|LED_G|LED_R|LED_M,LED_LIGHT,   START_SONG_MODE,45,45);
     SendCommandData(0X01);
     // SendCommandData(0X02);
     SendCommandData(0X03);
@@ -148,18 +135,19 @@ static void SendMode1()
 
 static void SendMode2()
 {
-    LedSetType(led, LED_B_G_R|LED_M);
-    LedSetMode(led, LED_BLINK|LED_BREATH);
-    SetControlSendData(LED_B_G_R|LED_M,LED_LIGHT,BUZZER_OFF,45,90);
+    LedSendTypeEvent(led, LED_B|LED_G|LED_R|LED_M);
+    LedSendModeEvent(led, LED_DARK);
+
+    SetControlSendData(LED_B|LED_G|LED_R|LED_M,LED_LIGHT,BUZZER_OFF,45,90);
     SendCommandData(0X02);
     SendCommandData(0X03);
 }
 
 static void SendMode3()
 {
-    LedSetType(led, LED_B_G_R|LED_M);
-    LedSetMode(led, LED_FLOW|LED_BREATH);
-    SetControlSendData(LED_B_G_R|LED_M,LED_LIGHT,BUZZER_OFF,90,90);
+    LedSendTypeEvent(led, LED_B|LED_G|LED_R|LED_M);
+    LedSendModeEvent(led, LED_FLOW);
+    SetControlSendData(LED_B|LED_G|LED_R|LED_M,LED_LIGHT,BUZZER_OFF,90,90);
     SendCommandData(0X03);
 }
 
@@ -189,8 +177,8 @@ static void BoardControl()
     key_mode = KEY_RECEIVE_MODE;
     if(board_recv_data->header == BOARD_HEADER)
     {
-        LedSetType(led, board_recv_data->led.led_type);
-        LedSetMode(led, board_recv_data->led.led_mode);
+        LedSendTypeEvent(led, board_recv_data->led.led_type);
+        LedSendModeEvent(led, board_recv_data->led.led_mode);
         ServoMoveImmediate(yaw_Servo, (float)board_recv_data->servo.yaw_angle);
         ServoMoveImmediate(pitch_Servo, (float)board_recv_data->servo.pitch_angle);
     }
@@ -392,7 +380,6 @@ static void ControlTask()
     {
         key_mode = KEY_INIT_MODE; 
         led->type_mode|=LED_M;
-        led->work_mode|=LED_BREATH;
         if(switch_is_down(rc_data->rc.switch_left))
         {
             remote_mode = REMOTE_GIMBAL_MODE;
@@ -416,13 +403,11 @@ static void ControlTask()
 
 void RobotTask(void *argument)
 {   
-    RobotInit();
+    // RobotInit();
     for(;;)
     {
-
         UsartIsOnline();
         ControlTask();
-        LedTask(led);
         ServoTask();
         BuzzerTask(buzzer);
         BuyBullet();
