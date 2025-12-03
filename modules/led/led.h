@@ -5,21 +5,18 @@
 #include "bsp_tim.h"
 #include "bsp_pwm.h"
 #include <stdint.h>
+#include "cmsis_os.h"
+#include "queue.h"
 
 #define  LED_NUM 4
 
-//如果需要使用呼吸灯，只用在原来的基础上加LED_BREATH
-//如：LED_FLOW|LED_BREATH
 typedef enum
 {
     LED_DARK=0b0000,
     LED_FLOW=0b0001,
     LED_LIGHT=0b0010,
-    LED_BLINK=0b0011,
-    LED_BREATH=0b0100,
 }Led_Work_Mode_e;
 
-//如果我们需要在原来的基础上加呼吸灯
 // 只用LED_B_G_R|LED_M 即可
 typedef enum
 {
@@ -27,28 +24,46 @@ typedef enum
     LED_B=0b00001,
     LED_G=0b00010,
     LED_R=0b00100,
-    LED_B_G=0b0011,
-    LED_B_R=0b0101,
-    LED_G_R=0b0110,
-    LED_B_G_R=0b0111,
     LED_M=0b01000,
 }Led_Type_Mode_e;
+
+// LED事件类型
+typedef enum {
+    LED_EVENT_SET_MODE = 0,    // 设置工作模式
+    LED_EVENT_SET_TYPE,        // 设置LED类型
+} Led_Event_Type_e;
+
+// 闪烁灯控制结构体
+typedef struct
+{
+    uint32_t last_update_time;
+    uint8_t state;             // 当前状态：0-灭，1-亮
+    uint32_t on_time;          // 亮的时间
+    uint32_t off_time;         // 灭的时间
+    uint8_t blink_count;       // 已闪烁次数
+    uint8_t target_count;      // 目标闪烁次数（0表示持续闪烁）
+    uint8_t is_continuous;     // 是否持续闪烁标志
+} Blink_Led_s;
+
+// LED事件结构体
+typedef struct {
+    Led_Event_Type_e type;     // 事件类型
+    //为了节省内存，写成union
+    union 
+    {
+        Led_Work_Mode_e work_mode;     // 工作模式
+        Led_Type_Mode_e type_mode;     // LED类型
+    } data;
+    uint32_t timestamp;                // 时间戳
+} Led_Event_t;
+
+
 
 typedef struct
 {
     uint32_t last_update_time;
     uint8_t current_led;
 }Flow_Led_s;
-
-typedef struct
-{
-
-    uint8_t breath_direction;  // 
-    float breath_duty;         // 
-    float breath_step;         // 
-    uint16_t breath_interval;  // (ms)
-    uint32_t breath_counter;   
-}Breath_Led_s;
 
 /* Led实例结构体定义 */
 typedef struct
@@ -58,13 +73,10 @@ typedef struct
 
     GPIOInstance *led_gpio[LED_NUM];
 
-    TIMInstance  *led_tim;
-    Flow_Led_s flow_led;
-    uint32_t led_tim_counters[LED_NUM];
-    uint16_t led_period[LED_NUM];
+    Flow_Led_s  flow_led;
+    Blink_Led_s blink_led;
+    QueueHandle_t event_queue;
 
-    PWMInstance  *breath_led_pwm;
-    Breath_Led_s breath_led;
 } LedInstance;
 
 /* Led初始化配置 */
@@ -75,18 +87,13 @@ typedef struct
 
     GPIO_Init_Config_s led_gpio_init_config[LED_NUM];
     Flow_Led_s flow_led;
-
-    TIM_Init_Config_s led_tim_init_config;
-    uint16_t led_period[LED_NUM];
-
-    PWM_Init_Config_s breath_led_pwm_init_config;
-    Breath_Led_s breath_led_config;
 } Led_Init_Config_s;
 
-LedInstance *LedRegister(Led_Init_Config_s *config);
+LedInstance *LedRegister(QueueHandle_t queue);
 void LedSetType(LedInstance *_instance,Led_Type_Mode_e type_mode);
 void LedSetMode(LedInstance *_instance, Led_Work_Mode_e state); 
-void LedTask(LedInstance *_instance);
-void SetLedPeriod(uint16_t ledb_period,uint16_t ledg_period,uint16_t ledr_period);
+void LedTask(void *argument);
+void LedSendTypeEvent(LedInstance *instance, Led_Type_Mode_e type);
+void LedSendModeEvent(LedInstance *instance, Led_Work_Mode_e mode);
 
 #endif // !LED_H

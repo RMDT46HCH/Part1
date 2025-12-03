@@ -51,8 +51,7 @@ typedef struct {
 
 // 函数声明
 KeyInstance *KeyRegister(QueueHandle_t queue);
-void KeyTask(KeyInstance *key);
-void KeyTaskFunc(void *argument);
+void KeyTask(void *argument);
 BaseType_t KeyEventReceiveFromQueue(KeyInstance *key, Key_Event_t *event, TickType_t wait_time);
 
 
