@@ -1,5 +1,6 @@
 #include "led.h"
 #include "bsp_gpio.h"
+#include "cmsis_os2.h"
 #include "stdlib.h"
 #include "string.h"
 #include <stdint.h>
@@ -223,8 +224,22 @@ void LedTask(void *argument)
                 default:
                     break;
             }
+            switch (led->work_mode)
+            {
+                case LED_DARK:
+                    LedDark(led);
+                    break;
+                case LED_LIGHT:
+                    LedLight(led);
+                    break;
+                case LED_FLOW:
+                    LedFlow(led);
+                    break;
+                default:
+                    break;
+            }
         }
-
+        osDelay(1);
     }
 }
 

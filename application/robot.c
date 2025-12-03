@@ -111,6 +111,7 @@ static void SysInit()
     if(key->key_short_press_count==0)
     {
         LedSendModeEvent(led, LED_DARK);
+        
     }
     else if (key->key_short_press_count==1)
     {
@@ -118,7 +119,7 @@ static void SysInit()
     }
     else
     {
-        LedSetMode(led, LED_FLOW);
+        LedSendModeEvent(led, LED_FLOW);
     }
 }
 
@@ -406,11 +407,11 @@ void RobotTask(void *argument)
     // RobotInit();
     for(;;)
     {
-        UsartIsOnline();
+        // UsartIsOnline();
         ControlTask();
-        ServoTask();
-        BuzzerTask(buzzer);
-        BuyBullet();
+        // ServoTask();
+        // BuzzerTask(buzzer);
+        // BuyBullet();
         osDelay(1);
     }
 }
