@@ -46,7 +46,7 @@ LedInstance *LedRegister(QueueHandle_t queue)
         instance->event_queue = queue;
     }
 
-    led_TaskHandle = osThreadNew(LedTask, (void*)instance, &led_TaskHandle);
+    led_TaskHandle = osThreadNew(LedTask, (void*)instance, &led_Task_attributes);
     instance->work_mode = led_config.work_mode;
     instance->type_mode = led_config.type_mode;
     instance->flow_led = led_config.flow_led;

@@ -1,8 +1,10 @@
 #ifndef BUZZER_H
 #define BUZZER_H
 
+#include "cmsis_os.h"
 #include "bsp_pwm.h"
 #include <stdint.h>
+#include "queue.h"
 
 // 蜂鸣器工作模式
 typedef enum
@@ -45,6 +47,30 @@ typedef struct
     uint8_t finished;
 } Song_t;
 
+typedef enum 
+{
+    BUZZER_EVENT_SET_WORK_MODE = 0,    // 设置工作模式
+    BUZZER_EVENT_SET_PLAY_MODE,        // 设置播放模式
+    BUZZER_EVENT_RESTART_SONG
+}Buzzer_Event_Type_e;
+
+
+
+// BUZZER事件结构体
+typedef struct 
+{
+    Buzzer_Event_Type_e type;     // 事件类型
+    //为了节省内存，写成union
+    union 
+    {
+        Buzzer_Work_Mode_e work_mode;     // 工作模式
+        Play_Mode_e play_mode;            // 播放模式
+        uint8_t finished;
+    } data;
+    uint32_t timestamp;                // 时间戳
+} Buzzer_Event_t;
+
+
 /* buzzer实例结构体定义 */
 typedef struct
 {
@@ -57,6 +83,7 @@ typedef struct
     float loudness;
     uint32_t frequency;
     Song_t song;
+    QueueHandle_t event_queue;
 } BuzzerInstance;
 
 /* buzzer初始化配置 */
@@ -69,11 +96,21 @@ typedef struct
 } Buzzer_Init_Config_s;
 
 
-BuzzerInstance *BuzzerRegister(Buzzer_Init_Config_s *config);
+BuzzerInstance *BuzzerRegister(QueueHandle_t queue);
 void BuzzerSetMode(BuzzerInstance *_instance, Buzzer_Work_Mode_e mode);
-void BuzzerTask(BuzzerInstance *_instance);
+void BuzzerTask(void *argument);
 void BuzzerSetLoudness(BuzzerInstance *_instance, float loudness);
-void BuzzerResetStartSong(BuzzerInstance *_instance);
+void BuzzerRestartSong(BuzzerInstance *_instance);
 void SetBuzzerPlayMode(BuzzerInstance *_instance, Play_Mode_e mode);
+/**
+* @brief 发送设置模式事件
+*/
+void BuzzerSendWorkModeEvent(BuzzerInstance *instance, Buzzer_Work_Mode_e mode);
+/**
+* @brief 发送播放模式事件
+*/
+void BuzzerSendPlayModeEvent(BuzzerInstance *instance, Play_Mode_e play_mode);
+
+void BuzzerSendRestartEvent(BuzzerInstance *instance);
 
 #endif // !BUZZER_H

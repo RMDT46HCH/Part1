@@ -4,14 +4,26 @@
 #include "string.h"
 #include "tim.h"
 #include <stdint.h>
+#include "cmsis_os.h"
+#include "queue.h"
+static BuzzerInstance *buzzer_instance;
 
-static BuzzerInstance *buzzer;
+osThreadId_t              buzzer_TaskHandle;
+const osThreadAttr_t buzzer_Task_attributes = {
+  .name = "buzzer_Task",
+  .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityNormal,
+};
+
+static QueueHandle_t buzzer_queue;
 
 static Buzzer_Init_Config_s buzzer_config = {
     .buzzer_pwm_init_config = {
       .htim = &htim2,
       .channel = TIM_CHANNEL_1,
     },
+    .work_mode = START_SONG_MODE,
+    .loudness = 0.5,
 };
 
 // 启动音
@@ -52,21 +64,26 @@ const Note_t long_switch_song[] = {
     {0, 100},
     {1000, 100},
 };
-BuzzerInstance *BuzzerRegister(Buzzer_Init_Config_s *config)
+BuzzerInstance *BuzzerRegister(QueueHandle_t queue)
 {
     BuzzerInstance *instance = (BuzzerInstance *)malloc(sizeof(BuzzerInstance));
     memset(instance, 0, sizeof(BuzzerInstance));
     
     instance->buzzer_pwm = PWMRegister(&buzzer_config.buzzer_pwm_init_config);
     
-    instance->frequency = config->frequency;
-    instance->work_mode = config->work_mode;
-    instance->loudness = config->loudness;
+    instance->frequency = buzzer_config.frequency;
+    instance->work_mode = buzzer_config.work_mode;
+    instance->loudness = buzzer_config.loudness;
+    if (queue != NULL) 
+    {
+        instance->event_queue = queue;
+    }
 
+    buzzer_TaskHandle = osThreadNew(BuzzerTask, (void*)instance, &buzzer_Task_attributes);
     
     // BuzzerSetMode(instance, config->work_mode);
 
-    buzzer = instance;
+    buzzer_instance = instance;
     return instance;
 }
 
@@ -154,14 +171,12 @@ void BuzzerSetLoudness(BuzzerInstance * _instance, float loudness)
     _instance->loudness = loudness;
 }
 
-//重置启动音，以便可以再次播放
-void BuzzerResetStartSong(BuzzerInstance *_instance)
+//重置音，以便可以再次播放
+void BuzzerRestartSong(BuzzerInstance *_instance)
 {
     if (_instance == NULL) return;
     
     if (_instance->song.play_mode == PLAY_ONCE) {
-        _instance->song.init_flag = 0;
-        _instance->song.current_note = 0;
         _instance->song.finished=0;
     }
 }
@@ -206,7 +221,8 @@ static void SongNextNote(BuzzerInstance *_instance)
 /* 开始播放歌曲 */
 static void BuzzerPlaySong(BuzzerInstance *_instance)
 {
-    if (_instance->song.song == NULL || _instance->song.note_count == 0||_instance->song.finished==1) return;
+    if (_instance->song.song == NULL || _instance->song.note_count == 0||_instance->song.finished==1)
+     return;
     
     if (_instance->song.init_flag == 0)
     {
@@ -222,36 +238,148 @@ void SetBuzzerPlayMode(BuzzerInstance *_instance, Play_Mode_e mode)
     _instance->song.play_mode = mode;
 }
 
-void BuzzerTask(BuzzerInstance *_instance)
+
+
+
+/************************队列操作函数************************/
+
+/**
+* @brief 发送Buzzer事件到队列
+*/
+
+void BuzzerSendEventToQueue(BuzzerInstance *instance, Buzzer_Event_t *event)
 {
-    if (_instance == NULL) return;
-    
-    // 如果暂停或关闭模式，直接返回
-    if (_instance->work_mode == BUZZER_OFF) {
+    if (instance == NULL || instance->event_queue == NULL || event == NULL) {
         return;
     }
     
-    // 歌曲模式处理
-    if (_instance->work_mode >= START_SONG_MODE && _instance->work_mode <= LONG_SWITCH_MODE)
+    event->timestamp = HAL_GetTick();
+    
+    if (xQueueSend(instance->event_queue, event, 0) != pdTRUE) {
+        // 队列已满，可以处理错误
+    }
+}
+ 
+/**
+* @brief 从队列接收Buzzer事件
+*/
+BaseType_t BuzzerReceiveEventFromQueue(BuzzerInstance *instance, Buzzer_Event_t *event, TickType_t wait_time)
+{
+    if (instance == NULL || instance->event_queue == NULL || event == NULL) {
+        return pdFALSE;
+    }
+    
+    return xQueueReceive(instance->event_queue, event, wait_time);
+}
+
+
+/**
+* @brief 发送设置模式事件
+*/
+void BuzzerSendWorkModeEvent(BuzzerInstance *instance, Buzzer_Work_Mode_e mode)
+{
+    if (instance == NULL) return;
+    
+    Buzzer_Event_t event = {
+        .type = BUZZER_EVENT_SET_WORK_MODE,
+        .data.work_mode = mode,
+        .timestamp = 0
+    };
+    BuzzerSendEventToQueue(instance, &event);
+}
+ 
+/**
+* @brief 发送播放模式事件
+*/
+void BuzzerSendPlayModeEvent(BuzzerInstance *instance, Play_Mode_e play_mode)
+{
+    if (instance == NULL) return;
+    
+    Buzzer_Event_t event = {
+        .type = BUZZER_EVENT_SET_PLAY_MODE,
+        .data.play_mode = play_mode,
+        .timestamp = 0
+    };
+    
+    BuzzerSendEventToQueue(instance, &event);
+}
+ 
+/**
+* @brief 发送播放模式事件
+*/
+void BuzzerSendRestartEvent(BuzzerInstance *instance)
+{
+    if (instance == NULL) return;
+    
+    Buzzer_Event_t event = {
+        .type = BUZZER_EVENT_SET_PLAY_MODE,
+        .data.finished = 0,
+        .timestamp = 0
+    };
+    
+    BuzzerSendEventToQueue(instance, &event);
+}
+
+
+
+
+void BuzzerTask(void *argument)
+{
+    BuzzerInstance *buzzer = (BuzzerInstance*)argument;
+    Buzzer_Event_t event;
+
+    for (;;) 
     {
-        if (_instance->song.play_mode == PLAY_LOOP) 
+        // 处理队列事件（非阻塞）
+        while (BuzzerReceiveEventFromQueue(buzzer, &event, 0) == pdTRUE) 
         {
-            _instance->song.finished=0;
-        }
-        // 先初始化歌曲播放
-        BuzzerPlaySong(_instance);
-        
-        // 检查当前音符是否播放完成
-        if (_instance->song.init_flag == 1 && _instance->song.current_note < _instance->song.note_count)
-        {
-            uint32_t current_time = HAL_GetTick();
-            const Note_t *current_note = &_instance->song.song[_instance->song.current_note];
-            uint32_t elapsed_time = current_time - _instance->song.note_start_time;
-            
-            if (elapsed_time >= current_note->duration) 
+            switch (event.type) 
             {
-                SongNextNote(_instance);
+                case BUZZER_EVENT_SET_WORK_MODE:
+                    BuzzerSetMode(buzzer, event.data.work_mode);
+                    break;
+                case BUZZER_EVENT_SET_PLAY_MODE:
+                    SetBuzzerPlayMode(buzzer, event.data.play_mode);
+                    break;
+                case BUZZER_EVENT_RESTART_SONG:
+                    BuzzerRestartSong(buzzer);
+                default:
+                    break;
+            }
+
+
+
+            // 如果暂停或关闭模式，直接返回
+            if (buzzer->work_mode == BUZZER_OFF) {
+                return;
+            }
+            
+            // 歌曲模式处理
+            if (buzzer->work_mode >= START_SONG_MODE && buzzer->work_mode <= LONG_SWITCH_MODE)
+            {
+                if (buzzer->song.play_mode == PLAY_LOOP) 
+                {
+                    buzzer->song.finished=0;
+                }
+                // 先初始化歌曲播放
+                BuzzerPlaySong(buzzer);
+                
+                // 检查当前音符是否播放完成
+                if (buzzer->song.init_flag == 1 && buzzer->song.current_note < buzzer->song.note_count)
+                {
+                    uint32_t current_time = HAL_GetTick();
+                    const Note_t *current_note = & buzzer->song.song[buzzer->song.current_note];
+                    uint32_t elapsed_time = current_time - buzzer->song.note_start_time;
+                    
+                    if (elapsed_time >= current_note->duration) 
+                    {
+                        SongNextNote(buzzer);
+                    }
+                }
             }
         }
     }
 }
+
+
+

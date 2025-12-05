@@ -30,7 +30,7 @@ static BulletDeviceInstance *bullet_device;
 osThreadId_t RobotTaskHandle;
 const osThreadAttr_t RobotTask_attributes = {
   .name = "RobotTask",
-  .stack_size = 256 * 4,
+  .stack_size = 1024  * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
 
@@ -44,6 +44,12 @@ void RobotInit()
     static QueueHandle_t key_queue = NULL;
     key_queue = xQueueCreate(10, sizeof(Key_Event_t));
     key=KeyRegister(key_queue);
+
+    static QueueHandle_t buzzer_queue = NULL;
+    buzzer_queue = xQueueCreate(10, sizeof(Key_Event_t));
+    buzzer=BuzzerRegister(buzzer_queue);
+
+
 
     Servo_Init_Config_s yaw_Servo_Init_Config =
     {
@@ -68,16 +74,7 @@ void RobotInit()
 
     gimbal.yaw_angle =yaw_Servo->target_angle;
     gimbal.pitch_angle =pitch_Servo->target_angle;
-    Buzzer_Init_Config_s buzzer_config =
-    {
-        .buzzer_pwm_init_config ={
-            .htim = &htim2,
-            .channel = TIM_CHANNEL_1,
-        },
-        .loudness = 0.5,
-        .work_mode = START_SONG_MODE,
-    };
-    buzzer = BuzzerRegister(&buzzer_config);
+
     remote_mode =KEY_MODE;
     key_mode = KEY_INIT_MODE;
 
@@ -87,7 +84,6 @@ void RobotInit()
     bullet_device = BulletDeviceRegister();
 
     RobotTaskHandle = osThreadNew(RobotTask, NULL, &RobotTask_attributes);
-
 }
 
 static void UsartIsOnline()
@@ -188,7 +184,7 @@ static void BoardControl()
     {
         buzzer_mode_last = buzzer_mode;
         BuzzerSetMode(buzzer, board_recv_data->buzzer.buzzer_mode);
-        BuzzerResetStartSong(buzzer);
+        BuzzerRestartSong(buzzer);
     }
 }
 
@@ -305,12 +301,12 @@ static void KeySetMode()
         switch (event.type) 
         {
             case KEY_EVENT_LONG_PRESS:
-                BuzzerSetMode(buzzer, LONG_SWITCH_MODE);
-                BuzzerResetStartSong(buzzer);
+                BuzzerSendWorkModeEvent(buzzer,LONG_SWITCH_MODE);
+                BuzzerSendRestartEvent(buzzer);
                 break;
             case KEY_EVENT_SHORT_PRESS:
-                BuzzerSetMode(buzzer, SHORT_SWITCH_MODE);
-                BuzzerResetStartSong(buzzer);
+                BuzzerSendWorkModeEvent(buzzer,SHORT_SWITCH_MODE);
+                BuzzerSendRestartEvent(buzzer);
                 break;
             default:
                 break;
