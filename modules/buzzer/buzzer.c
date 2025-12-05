@@ -81,8 +81,6 @@ BuzzerInstance *BuzzerRegister(QueueHandle_t queue)
 
     buzzer_TaskHandle = osThreadNew(BuzzerTask, (void*)instance, &buzzer_Task_attributes);
     
-    // BuzzerSetMode(instance, config->work_mode);
-
     buzzer_instance = instance;
     return instance;
 }

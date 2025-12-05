@@ -9,18 +9,18 @@
 #include "referee_comm.h"
 #include <stdint.h>
 #include "buybulletdevice.h"
-
+#include "gimbal.h"
 static LedInstance *led;
 static KeyInstance *key;
-static ServoInstance *yaw_Servo;
-static ServoInstance *pitch_Servo;
+
 static BuzzerInstance *buzzer;
 static Board_Control_Data_t *board_recv_data;
 static MiniPC_Control_Data_t *minipc_recv_data;
 static RC_ctrl_t *rc_data;
 static Key_Mode_e key_mode;
 static Remote_Mode_e remote_mode;
-static Gimbal_Data_t gimbal;
+static GimbalInstance *gimbal;
+static Gimbal_Data_t gimbal_data;
 static Bullet_t bullet;
 static BulletDeviceInstance *bullet_device;
 
@@ -46,41 +46,21 @@ void RobotInit()
     key=KeyRegister(key_queue);
 
     static QueueHandle_t buzzer_queue = NULL;
-    buzzer_queue = xQueueCreate(10, sizeof(Key_Event_t));
+    buzzer_queue = xQueueCreate(10, sizeof(Buzzer_Event_t));
     buzzer=BuzzerRegister(buzzer_queue);
+    BuzzerSendWorkModeEvent(buzzer, START_SONG_MODE);
 
-
-
-    Servo_Init_Config_s yaw_Servo_Init_Config =
-    {
-        .servo_pwm_config ={
-            .htim = &htim1,
-            .channel = TIM_CHANNEL_1,
-        },
-        .servo_type = SERVO_180,
-        .init_angle = 90.0f,
-    };
-    yaw_Servo = ServoRegister(&yaw_Servo_Init_Config);
-    Servo_Init_Config_s pitch_Servo_Init_Config =
-    {
-        .servo_pwm_config ={
-            .htim = &htim1,
-            .channel = TIM_CHANNEL_2,
-        },
-        .servo_type = SERVO_180,
-        .init_angle = 90.0f,
-    };
-    pitch_Servo = ServoRegister(&pitch_Servo_Init_Config);
-
-    gimbal.yaw_angle =yaw_Servo->target_angle;
-    gimbal.pitch_angle =pitch_Servo->target_angle;
+    static QueueHandle_t gimbal_queue = NULL;
+    gimbal_queue = xQueueCreate(10, sizeof(Gimbal_Event_t));
+    gimbal =GimbalRegister(gimbal_queue);
 
     remote_mode =KEY_MODE;
     key_mode = KEY_INIT_MODE;
 
+    RefereeInit(&huart1);
     board_recv_data = BoardCommInit(&huart2);
     rc_data = RemoteControlInit(&huart3);
-    RefereeInit(&huart1);
+
     bullet_device = BulletDeviceRegister();
 
     RobotTaskHandle = osThreadNew(RobotTask, NULL, &RobotTask_attributes);
@@ -176,8 +156,8 @@ static void BoardControl()
     {
         LedSendTypeEvent(led, board_recv_data->led.led_type);
         LedSendModeEvent(led, board_recv_data->led.led_mode);
-        ServoMoveImmediate(yaw_Servo, (float)board_recv_data->servo.yaw_angle);
-        ServoMoveImmediate(pitch_Servo, (float)board_recv_data->servo.pitch_angle);
+        // ServoMoveImmediate(yaw_Servo, (float)board_recv_data->servo.yaw_angle);
+        // ServoMoveImmediate(pitch_Servo, (float)board_recv_data->servo.pitch_angle);
     }
     buzzer_mode = board_recv_data->buzzer.buzzer_mode;
     if(board_recv_data->buzzer.buzzer_mode!=buzzer_mode_last)
@@ -339,34 +319,31 @@ static void KeyProcess()
 
 static void LimitServoAngle(Gimbal_Data_t *gimbal_data)
 {
-    if(gimbal_data->yaw_angle<0)
+    if(gimbal_data->angle[0]<0)
     {
-        gimbal_data->yaw_angle = 0;
+        gimbal_data->angle[0] = 0;
     } 
-    else if(gimbal_data->yaw_angle>180)
+    else if(gimbal_data->angle[0]>180)
     {
-        gimbal_data->yaw_angle = 180;
+        gimbal_data->angle[0] = 180;
     }
 
-    if(gimbal_data->pitch_angle<0)
+    if(gimbal_data->angle[1]<0)
     {
-        gimbal_data->pitch_angle = 0;
+        gimbal_data->angle[1] = 0;
     } 
-    else if(gimbal_data->pitch_angle>180)
+    else if(gimbal_data->angle[1]>180)
     {
-        gimbal_data->pitch_angle = 180;
+        gimbal_data->angle[1] = 180;
     }
 }
 
 static void RemoteControlGimbal()
 {
-    gimbal.yaw_angle +=(float) 0.00001*rc_data->rc.rocker_left_x;
-    gimbal.pitch_angle +=(float) 0.00001*rc_data->rc.rocker_left_y;
+    GimbalSendMoveAngleEvent(gimbal, &gimbal_data.angle[2]);
+    gimbal_data.angle[YAW_ID] +=(float) 0.00001*rc_data->rc.rocker_left_x;
+    gimbal_data.angle[PITCH_ID] +=(float) 0.00001*rc_data->rc.rocker_left_y;
     LimitServoAngle(&gimbal);
-
-    ServoMove(yaw_Servo, gimbal.yaw_angle);
-    ServoMove(pitch_Servo, gimbal.pitch_angle);
-    BuzzerSetMode(buzzer, BUZZER_OFF);
 }
 
 

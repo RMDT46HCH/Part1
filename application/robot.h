@@ -2,6 +2,30 @@
 #define ROBOT_H
 
 #include "stdint.h"
+
+typedef struct
+{
+    float yaw_angle;  
+    float pitch_angle;
+}Gimbal_Ctrl_Cmd_s;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // 按键控制模式
 typedef enum {
     KEY_INIT_MODE = 0,
@@ -19,8 +43,7 @@ typedef enum {
 
 typedef struct
 {
-    float yaw_angle;  
-    float pitch_angle;
+    float angle[2];  
 }Gimbal_Data_t;
 
 typedef struct
