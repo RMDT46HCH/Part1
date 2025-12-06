@@ -157,8 +157,7 @@ static void BoardControl()
     {
         LedSendTypeEvent(led, board_recv_data->led.led_type);
         LedSendModeEvent(led, board_recv_data->led.led_mode);
-        // ServoMoveImmediate(yaw_Servo, (float)board_recv_data->servo.yaw_angle);
-        // ServoMoveImmediate(pitch_Servo, (float)board_recv_data->servo.pitch_angle);
+        GimbalSendMoveAngleEvent(gimbal, board_recv_data->servo.yaw_angle,board_recv_data->servo.pitch_angle);
     }
     buzzer_mode = board_recv_data->buzzer.buzzer_mode;
     if(board_recv_data->buzzer.buzzer_mode!=buzzer_mode_last)
@@ -168,10 +167,6 @@ static void BoardControl()
         BuzzerRestartSong(buzzer);
     }
 }
-
-
-
-
 
 static void BuyBullet()
 {
@@ -216,7 +211,6 @@ static void BuyBullet()
                     break;
             }
         }
-
     }
 }
 
@@ -290,9 +284,9 @@ static void LimitServoAngle(Gimbal_Data_t *gimbal_data)
 
 static void RemoteControlGimbal()
 {
-    GimbalSendMoveAngleEvent(gimbal, &gimbal_data.angle[2]);
     gimbal_data.angle[YAW_ID] +=(float) 0.00001*rc_data->rc.rocker_left_x;
     gimbal_data.angle[PITCH_ID] +=(float) 0.00001*rc_data->rc.rocker_left_y;
+    GimbalSendMoveAngleEvent(gimbal, gimbal_data.angle[YAW_ID],gimbal_data.angle[PITCH_ID]);
     LimitServoAngle(&gimbal);
 }
 
@@ -329,11 +323,8 @@ void RobotTask(void *argument)
 {   
     for(;;)
     {
-        // UsartIsOnline();
+        UsartIsOnline();
         ControlTask();
-        // ServoTask();
-        // BuzzerTask(buzzer);
-        // BuyBullet();
         osDelay(1);
     }
 }

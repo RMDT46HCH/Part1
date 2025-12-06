@@ -68,13 +68,13 @@ BaseType_t GimbalReceiveEventFromQueue(GimbalInstance *instance, Gimbal_Event_t 
 /**
 * @brief 发送运动事件
 */
-void GimbalSendMoveAngleEvent(GimbalInstance *instance, uint8_t angle[2])
+void GimbalSendMoveAngleEvent(GimbalInstance *instance, uint8_t yaw_angle,uint8_t pitch_angle)
 {
     if (instance == NULL) return;
     Gimbal_Event_t event = {
         .type = GIMBAL_EVENT_MOVE_ANGLE,
-        .data.yaw_angle = angle[YAW_ID],
-        .data.pitch_angle = angle[PITCH_ID],
+        .data.yaw_angle = yaw_angle,
+        .data.pitch_angle = pitch_angle,
         .timestamp = 0
     };
 	GimbalSendEventToQueue(instance, &event);

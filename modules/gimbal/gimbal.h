@@ -38,7 +38,7 @@ typedef struct {
 } GimbalInstance;
 
 GimbalInstance *GimbalRegister(QueueHandle_t queue);
-void GimbalSendMoveAngleEvent(GimbalInstance *instance, uint8_t angle[2]);
+void GimbalSendMoveAngleEvent(GimbalInstance *instance, uint8_t yaw_angle,uint8_t pitch_angle);
 void GimbalSendStopEvent(GimbalInstance *instance, uint8_t angle[2]);
 
 void GimbalTask(void *argument);
