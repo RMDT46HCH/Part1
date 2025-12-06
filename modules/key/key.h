@@ -14,6 +14,11 @@
 // 环形队列大小
 #define KEY_EVENT_QUEUE_SIZE  5
 
+#define SWITCH_ID 0
+#define ADD_ID 1
+#define SUB_ID 2
+#define CONFIRM_ID 3
+#define KEY_MAX_ID 4
 // 按键事件类型定义
 typedef enum {
     KEY_EVENT_NONE = 0,        // 无事件
@@ -25,7 +30,11 @@ typedef enum {
 typedef struct {
     key_event_type_e type;     // 事件类型
     uint32_t timestamp;        // 事件时间戳
-    uint8_t press_count;       // 按键计数
+    union
+    {
+        uint8_t press_count;       // 按键计数
+        uint8_t id;
+    }data;
 } Key_Event_t;
 
 
@@ -39,20 +48,26 @@ typedef struct {
     uint8_t key_long_press_count;       // 按键计数
     uint8_t key_short_total_count;
     uint8_t key_long_total_count;
-
-    QueueHandle_t event_queue;
-
+    uint8_t id;
 } KeyInstance;
+
+/*keymanager*/
+typedef struct {
+    KeyInstance *key[4];
+    QueueHandle_t event_queue;
+    uint8_t idx_max;
+} KeyManager;
 
 /* Key初始化配置 */
 typedef struct {
     GPIO_Init_Config_s key_init_config;
+    uint8_t id;
 } Key_Init_Config_s;
 
 // 函数声明
-KeyInstance *KeyRegister(QueueHandle_t queue);
+KeyManager *KeyManagerInit(QueueHandle_t queue);
 void KeyTask(void *argument);
-BaseType_t KeyEventReceiveFromQueue(KeyInstance *key, Key_Event_t *event, TickType_t wait_time);
+BaseType_t KeyEventReceiveFromQueue(Key_Event_t *event, TickType_t wait_time);
 
 
 #endif

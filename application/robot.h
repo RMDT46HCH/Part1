@@ -46,16 +46,7 @@ typedef struct
     float angle[2];  
 }Gimbal_Data_t;
 
-typedef struct
-{
-    uint16_t need_num;
-    uint16_t need_50_num;
-    uint8_t finish_50_flag;
-    uint16_t need_100_num;
-    uint16_t add_num;
-    uint16_t position_x;
-    uint16_t position_y;
-}Bullet_t;
+
 
 void RobotInit(void);
 void RobotTask(void *argument);

@@ -1,4 +1,5 @@
 #include "robot.h"
+#include "BuyBulletDevice.h"
 #include "buzzer.h"
 #include "led.h"
 #include "key.h"
@@ -8,10 +9,9 @@
 #include "minipc_comm.h"
 #include "referee_comm.h"
 #include <stdint.h>
-#include "buybulletdevice.h"
 #include "gimbal.h"
 static LedInstance *led;
-static KeyInstance *key;
+static KeyManager *key_manager;
 
 static BuzzerInstance *buzzer;
 static Board_Control_Data_t *board_recv_data;
@@ -21,11 +21,11 @@ static Key_Mode_e key_mode;
 static Remote_Mode_e remote_mode;
 static GimbalInstance *gimbal;
 static Gimbal_Data_t gimbal_data;
-static Bullet_t bullet;
+// static Bullet_t bullet;
 static BulletDeviceInstance *bullet_device;
 
-
 #include "cmsis_os.h"
+#include "queue.h"
 
 osThreadId_t RobotTaskHandle;
 const osThreadAttr_t RobotTask_attributes = {
@@ -39,30 +39,31 @@ void RobotInit()
 {
     static QueueHandle_t led_queue = NULL;
     led_queue = xQueueCreate(10, sizeof(Led_Event_t));
-    led=LedRegister(led_queue);
+    led = LedRegister(led_queue);
 
     static QueueHandle_t key_queue = NULL;
     key_queue = xQueueCreate(10, sizeof(Key_Event_t));
-    key=KeyRegister(key_queue);
+    key_manager = KeyManagerInit(key_queue);
 
     static QueueHandle_t buzzer_queue = NULL;
     buzzer_queue = xQueueCreate(10, sizeof(Buzzer_Event_t));
-    buzzer=BuzzerRegister(buzzer_queue);
+    buzzer = BuzzerRegister(buzzer_queue);
     BuzzerSendWorkModeEvent(buzzer, START_SONG_MODE);
 
     static QueueHandle_t gimbal_queue = NULL;
     gimbal_queue = xQueueCreate(10, sizeof(Gimbal_Event_t));
-    gimbal =GimbalRegister(gimbal_queue);
+    gimbal = GimbalRegister(gimbal_queue);
 
-    remote_mode =KEY_MODE;
+    static QueueHandle_t bullet_device_queue = NULL;
+    bullet_device_queue = xQueueCreate(10, sizeof(Bullet_Event_t));
+    bullet_device = BulletDeviceRegister(bullet_device_queue);
+
+    remote_mode =   KEY_MODE;
     key_mode = KEY_INIT_MODE;
 
     RefereeInit(&huart1);
     board_recv_data = BoardCommInit(&huart2);
     rc_data = RemoteControlInit(&huart3);
-
-    bullet_device = BulletDeviceRegister();
-
     RobotTaskHandle = osThreadNew(RobotTask, NULL, &RobotTask_attributes);
 }
 
@@ -84,12 +85,12 @@ static void UsartIsOnline()
 static void SysInit()
 {
     key_mode = KEY_INIT_MODE;   
-    if(key->key_short_press_count==0)
+    if(key_manager->key[SWITCH_ID]->key_short_press_count==0)
     {
         LedSendModeEvent(led, LED_DARK);
         
     }
-    else if (key->key_short_press_count==1)
+    else if (key_manager->key[SWITCH_ID]->key_short_press_count==1)
     {
         LedSendModeEvent(led, LED_LIGHT);
     }
@@ -132,15 +133,15 @@ static void ControlOtherBoard()
 {
     key_mode = KEY_SEND_MODE;   
 
-    if(key->key_short_press_count==0)
+    if(key_manager->key[SWITCH_ID]->key_short_press_count==0)
     {
         SendMode1();
     }
-    else if (key->key_short_press_count==1)
+    else if (key_manager->key[SWITCH_ID]->key_short_press_count==1)
     {
         SendMode2();
     }
-    else if (key->key_short_press_count==2)
+    else if (key_manager->key[SWITCH_ID]->key_short_press_count==2)
     {
         SendMode3();
     }
@@ -170,148 +171,97 @@ static void BoardControl()
 
 
 
-static void ClickMouse(void)
-{
-    SetSendData(0, bullet.position_x, 0, bullet.position_y, 0);
-    RefereeSend();
 
-    SetSendData(0, bullet.position_x, 1, bullet.position_y, 0);
-    RefereeSend();
-
-    SetSendData(0, bullet.position_x, 0, bullet.position_y, 0);
-    RefereeSend();
-}
-
-static void SetBulletNum()
-{
-    if(bullet_device->bullet_mode==BULLET_MODE_ADD)
-    {
-        bullet.need_num+=50;
-        bullet_device->bullet_mode = NONE;
-    }
-    else if (bullet_device->bullet_mode==BULLET_MODE_SUB)
-    {
-        if(bullet.need_num>50)
-        {
-            bullet.need_num-=50;
-        }
-        bullet_device->bullet_mode = NONE;
-    }
-}
-
-
-static void Select50Bullet(void)
-{
-    bullet.position_x=1160;
-    bullet.position_y=560;
-    ClickMouse();
-}
-
-static void Select100Bullet(void)
-{
-    bullet.position_x=1210;
-    bullet.position_y=560;
-    ClickMouse();
-}
-
-static void OpenBuyMenu(void)
-{
-    SetSendData(79, 0, 0, 0, 0);
-    RefereeSend();
-}
-
-static void SelectBullet(void)
-{    
-    // 计算需要购买的50发和100发子弹数量
-    bullet.need_100_num = bullet.need_num / 100;
-    bullet.need_50_num = (bullet.need_num % 100) / 50;
-    
-    // 如果需要购买50发子弹
-    if(bullet.need_50_num) {
-        Select50Bullet();
-        bullet.add_num += 50;
-        bullet.need_50_num = 0;
-    }
-    
-    // 购买所有100发子弹
-    for(int i = 0; i < bullet.need_100_num; i++) {   
-        Select100Bullet();
-        bullet.add_num += 100;
-    }
-    
-    // 检查是否完成购买
-    if(bullet.add_num == bullet.need_num) 
-    {
-        bullet.add_num = 0;
-        bullet.need_num = 0;
-    }
-}
-
-
-static void ConfirmBuy(void)
-{
-    bullet.position_x=960;
-    bullet.position_y=670;
-    ClickMouse();
-
-    bullet.position_x=860;
-    bullet.position_y=560;
-    ClickMouse();
-    bullet_device->bullet_mode = NONE;
-}
 
 static void BuyBullet()
 {
-    key_mode = KEY_BUY_BULLET_MODE;
-    if(bullet_device->bullet_mode==BULLET_MODE_CONFIRM)
+
+    Key_Event_t event;
+    while (KeyEventReceiveFromQueue( &event, 0) == pdTRUE)
     {
-        OpenBuyMenu();
-        SelectBullet();
-        ConfirmBuy(); 
+        if(ADD_ID == event.data.id)
+        {
+            switch (event.type) 
+            {
+                case KEY_EVENT_LONG_PRESS:
+                case KEY_EVENT_SHORT_PRESS:
+                BulletSendSetNumEvent(bullet_device, 50,0);
+                BulletSendReSetNumEvent(bullet_device);
+                    break;
+                default:
+                    break;
+            }
+        }
+        if(SUB_ID == event.data.id)
+        {
+            switch (event.type) 
+            {
+                case KEY_EVENT_LONG_PRESS:
+                case KEY_EVENT_SHORT_PRESS:
+                BulletSendSetNumEvent(bullet_device, 0,50);
+                    break;
+                default:
+                    break;
+            }
+        }
+        if(CONFIRM_ID == event.data.id)
+        {
+            switch (event.type) 
+            {
+                case KEY_EVENT_LONG_PRESS:
+                case KEY_EVENT_SHORT_PRESS:
+                BulletSendBuyEvent(bullet_device,BULLET_MODE_CONFIRM);
+                    break;
+                default:
+                    break;
+            }
+        }
+
     }
-    SetBulletNum();
-    BuyBulletDeviceTask();
 }
 
-static void KeySetMode()
+static void SetMode()
 {
     Key_Event_t event;
-    while (KeyEventReceiveFromQueue(key, &event, 0) == pdTRUE)
+    while (KeyEventReceiveFromQueue(&event, 0) == pdTRUE)
     {
-        switch (event.type) 
+        if(event.data.id==SWITCH_ID)
         {
-            case KEY_EVENT_LONG_PRESS:
-                BuzzerSendWorkModeEvent(buzzer,LONG_SWITCH_MODE);
-                BuzzerSendRestartEvent(buzzer);
-                break;
-            case KEY_EVENT_SHORT_PRESS:
-                BuzzerSendWorkModeEvent(buzzer,SHORT_SWITCH_MODE);
-                BuzzerSendRestartEvent(buzzer);
-                break;
-            default:
-                break;
+            switch (event.type) 
+            {
+                case KEY_EVENT_LONG_PRESS:
+                    BuzzerSendWorkModeEvent(buzzer,LONG_SWITCH_MODE);
+                    BuzzerSendRestartEvent(buzzer);
+                    break;
+                case KEY_EVENT_SHORT_PRESS:
+                    BuzzerSendWorkModeEvent(buzzer,SHORT_SWITCH_MODE);
+                    BuzzerSendRestartEvent(buzzer);
+                    break;
+                default:
+                    break;
+            }
         }
     }
 }
 
-static void KeyProcess()
+static void ModeProcess()
 {
-    key->key_long_total_count = 4;
-    if (key->key_long_press_count==0)
+    key_manager->key[SWITCH_ID]->key_long_total_count = 4;
+    if (key_manager->key[SWITCH_ID]->key_long_press_count==0)
     {
-        key->key_short_total_count = 4;
+        key_manager->key[SWITCH_ID]->key_short_total_count = 4;
         SysInit();
     }
-    else if (key->key_long_press_count==1)
+    else if (key_manager->key[SWITCH_ID]->key_long_press_count==1)
     {
-        key->key_short_total_count =3;
+        key_manager->key[SWITCH_ID]->key_short_total_count =3;
         ControlOtherBoard();
     }
-    else if (key->key_long_press_count==2)
+    else if (key_manager->key[SWITCH_ID]->key_long_press_count==2)
     {
         BoardControl();
     }
-    else if (key->key_long_press_count==3) 
+    else if (key_manager->key[SWITCH_ID]->key_long_press_count==3) 
     {
         BuyBullet();
     }
@@ -368,8 +318,8 @@ static void ControlTask()
     // 第二优先级：按键控制（遥控器左右开关都拨到下/未连接遥控器时启用）
     else if (switch_is_down(rc_data->rc.switch_right) || rc_data->rc.switch_right == NULL)
     {
-        KeySetMode();
-        KeyProcess();
+        SetMode();
+        ModeProcess();
     }
 }
 
@@ -377,7 +327,6 @@ static void ControlTask()
 
 void RobotTask(void *argument)
 {   
-    // RobotInit();
     for(;;)
     {
         // UsartIsOnline();

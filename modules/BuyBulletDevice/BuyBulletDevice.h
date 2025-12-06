@@ -1,12 +1,20 @@
+#ifndef _BUY_BULLET_DEVICE_H_
+#define _BUY_BULLET_DEVICE_H_
+
 #include "bsp_gpio.h"
+#include "cmsis_os.h"
+#include "queue.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
 
 
-
-
+// 事件类型
+typedef enum {
+    BULLET_EVENT_SET_NUM = 0,    // 设置工作模式
+    BULLET_EVENT_BUY,        // 设置LED类型
+} Bullet_Event_Type_e;
 
 typedef enum
 {
@@ -16,34 +24,42 @@ typedef enum
     BULLET_MODE_CONFIRM,
 }Bullet_mode_e;
 
+// 事件结构体
+typedef struct {
+    Bullet_Event_Type_e type;     // 事件类型
+    //为了节省内存，写成union
+    union 
+    {
+        Bullet_mode_e mode;
+        uint16_t add_num;
+        uint16_t sub_num;
+    } data;
+    uint32_t timestamp;                // 时间戳
+} Bullet_Event_t;
+
+
+
 
 typedef struct
 {
-    GPIOInstance *add_bullet_gpio;
-    GPIOInstance *sub_bullet_gpio;
-    GPIOInstance *confirm_bullet_gpio;
-    GPIOInstance *check_gpio;
+    QueueHandle_t event_queue;
 
-    uint8_t confirm_flag; 
-    uint8_t mode;
-    uint8_t finish_flag;
-    uint8_t add_is_pressed;
-    uint8_t sub_is_pressed;
-    uint8_t confirm_is_pressed;
+    uint16_t need_num;
+    uint16_t need_50_num;
+    uint8_t  finish_50_flag;
+    uint16_t need_100_num;
+    uint16_t add_num;
 
-    uint8_t key_short_press_count;           // 按键按下标志
-    Bullet_mode_e bullet_mode;         
-    uint32_t key_press_time;       // 按键按下时间
+    uint16_t position_x;
+    uint16_t position_y;
+}BulletDeviceInstance;
 
-} BulletDeviceInstance;
 
-typedef struct
-{
-    GPIO_Init_Config_s add_bullet_gpio_config;
-    GPIO_Init_Config_s sub_bullet_gpio_config;
-    GPIO_Init_Config_s confirm_bullet_gpio_config;
-    GPIO_Init_Config_s check_gpio_config;
-} Bullet_Device_Init_Config_s;
+BulletDeviceInstance *BulletDeviceRegister(QueueHandle_t queue);
+void BuyBulletDeviceTask(void * argument);
+void BulletSendBuyEvent(BulletDeviceInstance *instance, uint16_t mode);
+void BulletSendSetNumEvent(BulletDeviceInstance *instance, uint16_t add_num,uint16_t sub_num);
+void BulletSendReSetNumEvent(BulletDeviceInstance *instance);
 
-BulletDeviceInstance *BulletDeviceRegister();
 void BuyBulletDeviceTask();
+#endif
