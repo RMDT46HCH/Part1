@@ -239,7 +239,7 @@ void LedTask(void *argument)
                     break;
             }
         }
-        osDelay(1);
+        osDelay(20);
     }
 }
 

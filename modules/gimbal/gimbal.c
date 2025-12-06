@@ -120,5 +120,6 @@ void GimbalTask(void *argument)
                 break;
         }
       }
+      osDelay(20);
   }
 }

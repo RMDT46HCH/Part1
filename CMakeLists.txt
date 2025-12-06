@@ -64,12 +64,12 @@ USER_ADD_DIR(${CMAKE_SOURCE_DIR}/bsp/gpio)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/bsp/tim)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/bsp/pwm)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/bsp/usart)
+USER_ADD_DIR(${CMAKE_SOURCE_DIR}/bsp/log)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/modules/BuyBulletDevice)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/modules/led)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/modules/key)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/modules/gimbal)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/modules/gimbal/servo_motor)
-
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/modules/buzzer)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/modules/board_comm)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/modules/remote_control)
@@ -78,6 +78,14 @@ USER_ADD_DIR(${CMAKE_SOURCE_DIR}/modules/referee_comm)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/modules/daemon)
 USER_ADD_DIR(${CMAKE_SOURCE_DIR}/application)
 
+
+# 汇编文件路径
+ENABLE_LANGUAGE(ASM)
+set(ASM_SOURCES
+    startup_stm32f103xb.s
+    Middlewares/Third_Party/SEGGER/RTT/SEGGER_RTT_ASM_ARMv7M.s
+    )
+set_source_files_properties(${ASM_SOURCES} PROPERTIES COMPILE_FLAGS "-x assembler-with-cpp")
 
 add_custom_command(
     TARGET ${PROJECT_NAME} POST_BUILD

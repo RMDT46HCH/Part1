@@ -376,6 +376,7 @@ void BuzzerTask(void *argument)
                 }
             }
         }
+        osDelay(20);
     }
 }
 

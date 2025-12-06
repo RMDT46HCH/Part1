@@ -31,7 +31,7 @@ osThreadId_t RobotTaskHandle;
 const osThreadAttr_t RobotTask_attributes = {
   .name = "RobotTask",
   .stack_size = 1024  * 4,
-  .priority = (osPriority_t) osPriorityNormal,
+  .priority = (osPriority_t) osPriorityAboveNormal,
 };
 
 
@@ -65,6 +65,7 @@ void RobotInit()
     board_recv_data = BoardCommInit(&huart2);
     rc_data = RemoteControlInit(&huart3);
     RobotTaskHandle = osThreadNew(RobotTask, NULL, &RobotTask_attributes);
+    
 }
 
 static void UsartIsOnline()
@@ -325,6 +326,6 @@ void RobotTask(void *argument)
     {
         UsartIsOnline();
         ControlTask();
-        osDelay(1);
+        osDelay(10);
     }
 }
